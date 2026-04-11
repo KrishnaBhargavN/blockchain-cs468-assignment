@@ -1,10 +1,10 @@
 # Blockchain CS468 Assignment
 
-This repository contains the Ethereum implementation for Task 8: **Rotating Leader Approval System**.
+Ethereum Task 8: Rotating Leader Approval System
 
 ## Team Details
 
-Group: **8**
+Group: 8
 
 | Name | Roll Number |
 | --- | --- |
@@ -13,85 +13,123 @@ Group: **8**
 | Krishna Bhargav N | 221CS228 |
 | Himaneesh Y | 221CS264 |
 
-## Task Summary
+## Objective
 
-Build a treasury contract where:
+Implement a treasury smart contract where:
 
 - a fixed member list is maintained,
-- one member becomes the leader each day in rotating order,
+- leader rotates daily in member order,
 - any member can propose a transaction,
-- **leader must approve first**,
-- other approvals are accepted only after leader approval,
-- `transactionExecuted` is emitted only when all members have approved in the required order.
+- current leader must approve first,
+- non-leader approvals are rejected before leader approval,
+- `transactionExecuted` is emitted only after complete valid approvals.
 
-## Implementation
+## Smart Contract
 
-- Contract: `contracts/RotatingLeaderApprovalSystem.sol`
+- Source file: [contracts/RotatingLeaderApprovalSystem.sol](contracts/RotatingLeaderApprovalSystem.sol)
 - Solidity version: `^0.8.24`
-- Documentation style: NatSpec comments included throughout the contract.
-
-### Key Contract Behavior
-
-- Leader rotation is computed from deployment day (`rotationStartDay`) and member order.
-- Non-leader approval before leader approval is rejected with:
-  - `Current leader must approve first`
-- Each member can approve only once per proposal.
-- After full approvals (`approvalCount == totalMembers`), execution is triggered automatically.
+- NatSpec comments included in the contract.
 
 ## Architecture Diagram
 
 ```mermaid
 flowchart LR
-	A[Group Members] -->|proposeTransaction| B[RotatingLeaderApprovalSystem]
-	A -->|approveTransaction| B
-	B --> C[Proposal Storage]
-	B --> D[Leader Rotation Logic<br/>current day leader]
-	D -->|leader-first check| B
-	B --> E[Approval Tracker<br/>one vote per member]
-	E -->|all members approved| F[Execution Step]
-	F -->|value + calldata| G[Recipient EOA/Contract]
-	F --> H[transactionExecuted Event]
+		A[Members] -->|proposeTransaction| B[RotatingLeaderApprovalSystem]
+		A -->|approveTransaction| B
+		B --> C[Proposal Storage]
+		B --> D[Leader Rotation by Day]
+		D -->|leader approval required first| B
+		B --> E[Approval Tracker]
+		E -->|all members approved| F[Execute Transaction]
+		F --> G[Recipient]
+		F --> H[transactionExecuted Event]
 ```
 
-## How To Run (Remix + Local Geth)
+## Environment
+
+- Local Ethereum node: Geth (`--dev` mode)
+- IDE: Remix
+- Wallet/signer: MetaMask
+
+## Execution Procedure
 
 ### 1) Start local Geth node
 
-Start a local development chain and unlock test accounts.
-
-Example (adjust for your setup):
-
-```powershell
-geth --http --http.api eth,web3,net,personal,miner --allow-insecure-unlock --dev
+```bash
+pkill -f geth
+geth --datadir ./local-geth --http --http.addr 127.0.0.1 --http.port 8545 --http.vhosts "*" --http.corsdomain "*" --http.api "eth,net,web3,txpool,miner,admin,debug" --dev --dev.period 1
 ```
 
-### 2) Open and compile in Remix
+### 2) Connect to node
 
-1. Open Remix IDE.
-2. Create/open `contracts/RotatingLeaderApprovalSystem.sol`.
-3. Compile with Solidity compiler `0.8.24` (or compatible `0.8.x`).
+```bash
+geth attach http://127.0.0.1:8545
+```
 
-### 3) Deploy using Web3 Provider
+Validation:
 
-1. In Remix, go to **Deploy & Run Transactions**.
-2. Set Environment to **Web3 Provider** and connect to local Geth RPC.
-3. Deploy with constructor input: array of member addresses in desired rotation order.
+```javascript
+eth.chainId    // 1337
+eth.accounts
+```
 
-Example constructor argument:
+### 3) Configure MetaMask
+
+Add local network:
+
+- RPC URL: `http://127.0.0.1:8545`
+- Chain ID: `1337`
+- Currency symbol: `ETH`
+
+Create/use 3 MetaMask accounts for contract members.
+
+### 4) Fund member accounts from Geth
+
+In Geth console:
+
+```javascript
+funder = eth.accounts[0]
+MM1 = "0xYOUR_MEMBER_1"
+MM2 = "0xYOUR_MEMBER_2"
+MM3 = "0xYOUR_MEMBER_3"
+
+eth.sendTransaction({from:funder,to:MM1,value:"0x4563918244F40000"})
+eth.sendTransaction({from:funder,to:MM2,value:"0x4563918244F40000"})
+eth.sendTransaction({from:funder,to:MM3,value:"0x4563918244F40000"})
+
+admin.sleepBlocks(2)
+eth.getBalance(MM1)
+eth.getBalance(MM2)
+eth.getBalance(MM3)
+```
+
+### 5) Deploy contract in Remix
+
+1. Compile [contracts/RotatingLeaderApprovalSystem.sol](contracts/RotatingLeaderApprovalSystem.sol) with Solidity `0.8.24`.
+2. In Deploy & Run, choose **Injected Provider - MetaMask**.
+3. Deploy using constructor input `[MM1, MM2, MM3]`.
+4. Verify member list using `getMembers()`.
+
+### 6) Demonstrate required behavior
+
+Set top Remix `Value` field to `0` for `proposeTransaction` and `approveTransaction` calls.
+
+1. Fund the treasury contract address with ETH.
+2. Create proposal using `proposeTransaction(to, value, data, description)`.
+3. Call `getCurrentLeader()`.
+4. Attempt approval from non-leader first (expected revert).
+5. Approve from leader (expected success).
+6. Approve from remaining members.
+7. Verify `transactionExecuted` on final approval.
+
+## Repository Structure
 
 ```text
-["0xMember1...", "0xMember2...", "0xMember3..."]
+.
+|- contracts/
+|  |- RotatingLeaderApprovalSystem.sol
+|- inst.txt
+|- topic.txt
+|- README.md
+|- readme.txt
 ```
-
-### 4) Demonstrate required flow
-
-Use at least 3 member accounts.
-
-1. Deposit ETH into contract (send value to contract address).
-2. Call `proposeTransaction(to, value, data, description)` from any member.
-3. Try `approveTransaction(proposalId)` from a non-leader account first.
-	- Expected: revert (`Current leader must approve first`).
-4. Call `approveTransaction(proposalId)` from `getCurrentLeader()` account.
-	- Expected: success and `TransactionApproved(..., isLeaderApproval=true, ...)`.
-5. Call approvals from remaining members.
-6. On final approval, contract auto-executes and emits `transactionExecuted`.
