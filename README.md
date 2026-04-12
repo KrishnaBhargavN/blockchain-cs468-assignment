@@ -32,18 +32,8 @@ Implement a treasury smart contract where:
 
 ## Architecture Diagram
 
-```mermaid
-flowchart LR
-		A[Members] -->|proposeTransaction| B[RotatingLeaderApprovalSystem]
-		A -->|approveTransaction| B
-		B --> C[Proposal Storage]
-		B --> D[Leader Rotation by Day]
-		D -->|leader approval required first| B
-		B --> E[Approval Tracker]
-		E -->|all members approved| F[Execute Transaction]
-		F --> G[Recipient]
-		F --> H[transactionExecuted Event]
-```
+<img width="5191" height="1227" alt="Blockchain_Flowcahrt" src="https://github.com/user-attachments/assets/563b49c2-14f5-4811-ba86-b83653880306" />
+
 
 ## Environment
 
